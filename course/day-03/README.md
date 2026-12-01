@@ -8,7 +8,7 @@
 
 ## 动手要求
 
-1. 实现 Embedding、RMSNorm、Q/K/V 投影、RoPE、因果 Attention、输出投影、残差和 SwiGLU；堆叠后接最终归一化与 LM head。
+1. 按[组装步骤](lesson.md#动手组装一层)在 [starter/exercise.py](starter/exercise.py) 实现一层 `decoder_block`。外层 `forward` 已接好 embedding、层循环、最终归一化和 LM head。本课复用已提供的因果 attention，Day 04 再实现可替换的版本。
 2. 写下 B、S、hidden、Q heads、KV heads、head_dim 各轴；核对缩放、旋转位置和 KV 分组。先跑 B=1，再跑 B>1。
 3. 选一个能严格对齐的层，复制预训练参数、关闭 dropout，用同样输入和精度分别跑自己的实现和 Transformers，逐层找第一个偏差。
 

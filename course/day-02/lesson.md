@@ -16,7 +16,8 @@ X[B,S,H] ── 合并前两轴 ──► [M,H]       M = B×S
 
 ## 跟着数据走
 
-1. 在 Python 构造 arange(24).reshape(2,3,4)，先写下元素 [1,2,3] 的偏移，再交换后两轴验证同一元素的新坐标。
+1. 在 Python 构造 arange(24).reshape(2,3,4)，先写下元素 [1,2,3] 的偏移，再交换后两轴验证同一元素的新坐标。make lab DAY=02 ARGS="--length 128 --layout strided --dtype float32 --warmup 3 --repeat 20"
+
 2. 在 [starter/exercise.py](starter/exercise.py) 中实现 project，沿 H 收缩，保留 B/S。用手算和独立的 einsum 验证非连续输入。[参考实现](reference/exercise.py)供完成后对照。
 3. 仓库根目录运行下面两组固定实验；把 length 依次改为 1 和 128，分别观察 GEMV 风格与 GEMM 风格的矩阵运算。CUDA 节点先执行 `make setup ENV=pytorch`，再给命令加 `ENV=pytorch DEVICE=cuda`，分别尝试三种 dtype。
 
@@ -24,7 +25,6 @@ X[B,S,H] ── 合并前两轴 ──► [M,H]       M = B×S
 make test DAY=02
 make lab DAY=02 ARGS="--length 1 --dtype float32 --warmup 3 --repeat 20"
 make lab DAY=02 ARGS="--length 128 --dtype float32 --warmup 3 --repeat 20"
-make lab DAY=02 ARGS="--length 128 --layout strided --dtype float32 --warmup 3 --repeat 20"
 ~~~
 
 后两条的 seed、数值和形状相同，只有存储布局变化。观察 requests.jsonl 的 input_shape、stride、contiguous；造出非连续输入的复制放在计时区间外。

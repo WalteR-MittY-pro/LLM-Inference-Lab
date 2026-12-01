@@ -16,9 +16,25 @@ RMSNorm(x)=w·x/√(mean(x²)+ε)。残差支路的归一化沿 hidden 维；Qwe
 
 **手算与走读。** 令 B=1,S=2，两行打分均为零。带因果掩码时第 1 行只取 v₁，第 2 行取 (v₁+v₂)/2。先复现这个例子，再跟 [model.py](../../src/mini_engine/model.py) 的 forward → decoder_block → attend：找到开始旋转的位置和第一个残差相加处。共享实现借官方模块持有权重，forward 由自己的算子执行。
 
-## 一层、一整个模型、一次改错
+## 动手组装一层
 
-在 [starter/exercise.py](starter/exercise.py) 写 decoder_block。复用传入的 attention，使 Day 04 可以替换缓存路径。先在随机小配置验证 shape；再用固定预训练权重，分别比较首 block、各层紧凑 K/V、最终 logits。正式 oracle 直接调用官方 forward，首 block 用 hook 拿取，避开最终归一化的位置差异。
+[starter/exercise.py](starter/exercise.py) 的 docstring 列出了每个参数和返回值。外层 `forward` 先把 token ID 变成隐藏状态 `x`，算好本轮位置的 `cos/sin`，再逐层调用你的 `decoder_block`。每次传入当前这层的 `layer` 和历史 `past`，拿回的新隐藏状态交给下一层，本层 KV 则留给下一轮前向。
+
+用测试里的 `tiny_model()` 和两行各三个 token 的输入来走一遍。此时 B=2、S=3、H=24、Hq=4、Hkv=2、D=8，MLP 中间宽度为 40。首次调用的 `past=None`，位置为 0、1、2，`cos/sin` 各是 `[3, 8]`。把 `layer.self_attn.config` 记为 `cfg`，从中读取 `num_attention_heads`、`num_key_value_heads`、`head_dim` 和 `rms_norm_eps`。
+
+| 步骤 | 取哪些权重、怎么连 | 用小模型核对 |
+|---|---|---|
+| 1. 输入 RMSNorm | 保留原始 `x` 走残差支路。将 `x`、`layer.input_layernorm.weight` 和 `cfg.rms_norm_eps` 传给共享的 `rms`。 | 归一化结果仍是 `[2, 3, 24]`。 |
+| 2. Q/K/V 投影并拆头 | 对归一化结果分别调用 `layer.self_attn` 的三个线性子模块 `q_proj/k_proj/v_proj`，再拆成 `[B, S, heads, D]`。如果沿用 Day 02 的 `project` 矩阵乘法，传入 `projection.weight.T`，因为线性层权重存成 `[out, in]`。 | 宽度为 32 的 Q 拆成 `[2, 3, 4, 8]`，宽度各为 16 的 K/V 拆成 `[2, 3, 2, 8]`。 |
+| 3. Q/K norm、RoPE、attention | 将 Q/K 分别用 `self_attn.q_norm.weight`、`self_attn.k_norm.weight` 沿每头的末轴归一化。将 Q/K/V 的头轴都换到序列轴前，再用共享的 `rotate` 和 `cos/sin` 旋转 Q/K。把旋转后的 Q/K、换轴后的 V 和原来的 `past` 交给传入的 `attention`。分组、掩码和历史拼接由它处理。 | Q 和 `context` 均为 `[2, 4, 3, 8]`。传入与返回的 K/V 此时均为 `[2, 2, 3, 8]`。 |
+| 4. 输出投影和第一次残差 | 将 `context` 换回 `[B, S, Hq, D]`，合并最后两轴，送入 `self_attn.o_proj`，再加步骤 1 保留的原始 `x`，得到 `x1`。 | `[2, 3, 32]` 经投影回到 `[2, 3, 24]`，可以与 `x` 相加。 |
+| 5. SwiGLU 和第二次残差 | 用 `layer.post_attention_layernorm.weight` 归一化 `x1`。这个结果同时送入 `layer.mlp.gate_proj` 和 `up_proj`，将 gate 的 SiLU 结果与 up 逐元素相乘，再送入 `down_proj`。将 down 的结果加到 `x1`，连同第 3 步返回的 KV 一起返回。 | gate 和 up 各为 `[2, 3, 40]`，down 和最终输出均为 `[2, 3, 24]`。 |
+
+共享的 `rms`、`rotate` 和 `project` 都在 [model.py](../../src/mini_engine/model.py)。先写到步骤 2，核对 Q/K/V 的头数和最后一维，再接 attention 与两个残差。做第二轮前向时，若本层已有 3 个历史位置、这轮只输入 1 个 token，`x` 为 `[2, 1, 24]`，`cos/sin` 各为 `[1, 8]`（位置 3），返回的 K/V 各为 `[2, 2, 4, 8]`。
+
+## 验证一层和整个模型
+
+先用随机小模型验证，再用固定预训练权重比较首 block、各层紧凑 K/V 和最终 logits。[对照工具](../../benchmarks/numerical.py) 用相同权重执行官方 forward，并用 hook 取出官方首层的输出。
 
 ~~~bash
 make test DAY=03
