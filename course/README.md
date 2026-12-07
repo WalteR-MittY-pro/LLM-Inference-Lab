@@ -1,69 +1,69 @@
-# 28 天课程
+# 28 天 LLM 推理工程课程
 
-每天打开对应目录的 README，先读要回答的问题，再看动手要求与当天验收。Day 01–05 的 starter 留给学习者，reference 与数值测试独立。先读每课的推导与走读，再做实验；Day 06–28 保留逐日要求，实施批次和未测项见[课程审查](../docs/course-review.md)。
+每天学习前先打开对应目录的 `README.md`，明确当天要解决的工程问题、动手要求与验收项；Day 01–10 均配有独立的 `lesson.md` 导学文档，包含原理推导、图示、手算示例与源码定位，建议先读导学再动手写代码。Day 01–07 与 Day 10 的 `starter/` 留给学习者实现，`reference/` 和单元测试保持独立；Day 08–09 为固定版本真机源码走读与日志追踪专题；Day 11–28 保留逐日实验要求，各批次进度与待测项见 [课程验收清单](../docs/course-review.md)。
 
-建议每天预留 6–8 小时，覆盖阅读、实现、实测和复盘。先用本机验证逻辑，再把同一份代码 clone 到分配的 GPU 服务器。每次实验记录代码 commit、环境/模型 revision、硬件与拓扑、负载、缓存状态、采样次数、原始输出及复现命令。CPU 模拟、单卡 GPU、多卡 GPU 和在线 Agent 的结果各自标明运行条件。
+建议每天预留 6–8 小时，覆盖原理阅读、代码实现、真机测量与复盘。推荐先在本地机器跑通逻辑与 CPU 单元测试，再将同一份代码同步到已分配的 GPU 节点运行实验。每次正式实验都应保留代码 commit、环境与模型 revision、硬件拓扑、负载配置、缓存冷热状态、采样次数、原始输出和复现命令，并严格区分 CPU 模拟、单卡 GPU、多卡 GPU 与在线 Agent 四类证据。
 
 ## 环境准备
 
-[Day 00 · Infrastructure Bootstrap](day-00/README.md) 是 28 天主线以外的准备课。先在任一授权 GPU 完成 CUDA 和 Day 01 API 冒烟；家庭 K3s 与云端多卡可随后准备。家庭集群承担 Day 21–25、27，H200 容器承担 Day 18–20、26，Day 28 用两个已部署的 API 联接。见[逐日环境表](day-00/README.md#environment-map)。
+[Day 00 · 环境准备：家庭 RTX 双机与云端 H200](day-00/README.md) 是进入主线前的准备课。只需先在任意一张授权 GPU 上跑通 CUDA 运算和 Day 01 API 冒烟即可开工，家庭 K3s 集群与云端多卡可以边学边准备。各阶段对应环境见 [逐日环境与降级方案](day-00/README.md#environment-map)。
 
-## 模型与推理基础
+## 第一阶段：模型与推理基础（Day 01–05）
 
-- [Day 01 · 在自己的 GPU 上部署 Qwen](day-01/README.md)
-- [Day 02 · 看懂张量的形状、布局和执行时间](day-02/README.md)
-- [Day 03 · 手写 Decoder-only Transformer Forward](day-03/README.md)
-- [Day 04 · 让 Attention 复用历史 KV](day-04/README.md)
-- [Day 05 · 写出从提示词到流式输出的生成循环](day-05/README.md)
+- [Day 01 · 在 GPU 上部署 Qw3n3 并打通流式调用](day-01/README.md)
+- [Day 02 · 理解张量的形状、内存布局与 GPU 计时](day-02/README.md)
+- [Day 03 · 手写 Decoder-only Transformer 前向计算](day-03/README.md)
+- [Day 04 · 让 Attention 复用历史 KV Cache](day-04/README.md)
+- [Day 05 · 从提示词到流式输出的完整生成循环](day-05/README.md)
 
-## 推理引擎与基准
+## 第二阶段：推理引擎与基准测试（Day 06–12）
 
-- [Day 06 · 从 vLLM 的 HTTP 入口追到 GPU Forward](day-06/README.md)
-- [Day 07 · 用离散事件模拟器比较批处理策略](day-07/README.md)
-- [Day 08 · 实现 KV 块分配与回收](day-08/README.md)
-- [Day 09 · 在 Nano-vLLM 跟踪一轮调度](day-09/README.md)
-- [Day 10 · 用真实 token 测量前缀缓存](day-10/README.md)
-- [Day 11 · 对照 SGLang 与 vLLM 的缓存管理](day-11/README.md)
-- [Day 12 · 建立可复现的推理引擎基准](day-12/README.md)
+- [Day 06 · 用离散事件模拟器比较批处理策略](day-06/README.md)
+- [Day 07 · 实现 KV 块分配、共享与回收](day-07/README.md)
+- [Day 08 · 在 Nano-vLLM 中跟踪一轮真实调度](day-08/README.md)
+- [Day 09 · 从 vLLM 的 HTTP 入口追到 GPU Forward](day-09/README.md)
+- [Day 10 · 用精确 token 序列测量前缀缓存](day-10/README.md)
+- [Day 11 · 对照 SGLang 与 vLLM 的前缀缓存管理](day-11/README.md)
+- [Day 12 · 建立可复现的推理引擎基准测试](day-12/README.md)
 
-## GPU 与算子优化
+## 第三阶段：GPU 算子与底层优化（Day 13–17）
 
-- [Day 13 · 写下第一个 CUDA Kernel](day-13/README.md)
-- [Day 14 · 用时间线定位 Prefill 与 Decode 的瓶颈](day-14/README.md)
-- [Day 15 · 用 Triton 融合算子并检验收益](day-15/README.md)
-- [Day 16 · 分开测量 Attention、图重放和编译](day-16/README.md)
-- [Day 17 · 量化与投机解码的收益边界](day-17/README.md)
+- [Day 13 · 编写第一个 CUDA Kernel](day-13/README.md)
+- [Day 14 · 用时间线定位 Prefill 与 Decode 的性能瓶颈](day-14/README.md)
+- [Day 15 · 用 Triton 融合算子并检验真实收益](day-15/README.md)
+- [Day 16 · 分开测量 Attention 后端、CUDA Graph 与编译优化](day-16/README.md)
+- [Day 17 · 测量量化与投机解码的收益边界](day-17/README.md)
 
-## 多卡推理
+## 第四阶段：多卡并行推理（Day 18–20）
 
-- [Day 18 · 测量两张 H200 之间的 NCCL 通信](day-18/README.md)
-- [Day 19 · 同一负载比较 TP1、TP2 与双副本](day-19/README.md)
+- [Day 18 · 测量两张 H200 之间的 NCCL 通信代价](day-18/README.md)
+- [Day 19 · 同一负载下对比 TP1、TP2 与双副本](day-19/README.md)
 - [Day 20 · 拆分 Prefill 与 Decode 并观察 KV 传输](day-20/README.md)
 
-## 云原生部署与路由
+## 第五阶段：云原生部署与智能路由（Day 21–27）
 
-- [Day 21 · 把单卡推理服务装进容器](day-21/README.md)
+- [Day 21 · 把单卡推理服务打包进 GPU 容器](day-21/README.md)
 - [Day 22 · 用 Kubernetes 管理两个 CPU 服务副本](day-22/README.md)
-- [Day 23 · 让 Kubernetes 把 GPU 分给推理 Pod](day-23/README.md)
-- [Day 24 · 用 Helm、持久化存储和 Gateway 发布模型](day-24/README.md)
-- [Day 25 · 把排队、SLO 和扩缩容画在同一条时间线上](day-25/README.md)
-- [Day 26 · 在 Dynamo 追踪两个 Worker 的路由](day-26/README.md)
-- [Day 27 · 跟踪 llm-d 的端点选择](day-27/README.md)
+- [Day 23 · 让 Kubernetes 把 GPU 调度给推理 Pod](day-23/README.md)
+- [Day 24 · 用 Helm、持久化存储与 Gateway 发布模型服务](day-24/README.md)
+- [Day 25 · 把排队、SLO 与扩缩容对齐到同一条时间线](day-25/README.md)
+- [Day 26 · 在 NVIDIA Dynamo 中追踪双 Worker 的路由决策](day-26/README.md)
+- [Day 27 · 跟踪 llm-d 与 Inference Extension 的端点选择](day-27/README.md)
 
-## 综合实验
+## 第六阶段：综合实验（Day 28）
 
-- [Day 28 · 让两个推理副本服务一段 Agent 会话](day-28/README.md)
+- [Day 28 · 综合实验：用两个推理副本服务多轮 Agent 会话](day-28/README.md)
 
-## 哪些成果会继续用
+## 阶段里程碑与后续复用关系
 
-| 节点 | 可以交付的成果 |
-| --- | --- |
-| Day 05 | 有正确性测试的最小生成循环，能解释与复现 KV Cache |
-| Day 12 | 引擎调用链、调度/块管理模拟、可复算的单卡基准 |
-| Day 17 | CUDA 与 Triton 程序、正确性对照和 GPU profile |
-| Day 20 | 双卡 NCCL 曲线、TP 与双副本对照、P/D 实测或阻塞证据 |
-| Day 25 | GPU 容器、Kubernetes 服务、Helm 配置和监控面板 |
-| Day 27 | 一种能解释目标端点选择的路由后端或最小实现 |
-| Day 28 | 真实双副本上的 Agent 请求回放、策略对照和实验报告 |
+| 阶段节点 | 可交付成果 |
+|---|---|
+| Day 05 | 带完整数值与边界测试的最小推理引擎，能独立实现并解释 KV Cache 与流式生成 |
+| Day 12 | 工业引擎调用链、批处理与块管理模拟器、可复算的单卡基准测试流程 |
+| Day 17 | 手写 CUDA/Triton 算子、数值正确性对照及 GPU Profiler 瓶颈分析 |
+| Day 20 | 双卡 NCCL 通信曲线、TP2 与双副本对照、P/D 分离实测或受限诊断证据 |
+| Day 25 | 可复建的 GPU 容器、Kubernetes 推理服务、Helm Chart 与多维监控面板 |
+| Day 27 | 可验证端点选择逻辑的智能路由后端或最小评分实现 |
+| Day 28 | 真实双副本上的 Agent trace 回放、路由策略对照与完整实验报告 |
 
-Day 07 定下请求格式，Day 10 留下精确共享 token 前缀的输入，Day 12 固定衡量标准，Day 19 保存双副本的轮询配置。Day 28 在确认家庭与云端端点可达后，用同一批输入重跑路由，把服务日志与请求 ID 对齐后再下结论。
+跨天数据复用主线：Day 06 固定请求格式与到达模式，Day 10 构造精确共享前缀输入，Day 12 确定统一评估口径，Day 19 留下双副本轮询基线；Day 28 在确认家庭与云端两个端点均可达后，使用同一批负载完成路由对照，并与服务端日志逐条核验后得出结论。

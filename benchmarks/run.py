@@ -22,7 +22,7 @@ def main():
     show.add_argument("--run", type=Path, required=True)
     show.add_argument("--profile", choices=PROFILES)
     lab = commands.add_parser("lab")
-    lab.add_argument("--day", choices=["00", "01", "02", "03", "04", "05", "19", "28"], required=True)
+    lab.add_argument("--day", choices=["00", "01", "02", "03", "04", "05", "06", "07", "10", "19", "28"], required=True)
     lab.add_argument("--profile", choices=PROFILES)
     lab.add_argument("--env", choices=ENVS)
     lab.add_argument("--kube-context")
@@ -59,6 +59,13 @@ def main():
     lab.add_argument("--workload", default=str(ROOT / "benchmarks/datasets/first-chat.jsonl"))
     lab.add_argument("--concurrency", type=int, default=1)
     lab.add_argument("--level2", action="store_true")
+    lab.add_argument("--policy", choices=["static", "continuous"], default="continuous")
+    lab.add_argument("--max-batch-size", type=int, default=4)
+    lab.add_argument("--token-budget", type=int, default=64)
+    lab.add_argument("--step-ms", type=float, default=10.0)
+    lab.add_argument("--ms-per-token", type=float, default=0.0)
+    lab.add_argument("--num-blocks", type=int, default=16)
+    lab.add_argument("--block-size", type=int, default=16)
     args = parser.parse_args()
     if args.action == "doctor":
         if args.kube_context and args.profile not in ("home-cluster", "hybrid"):
@@ -105,6 +112,8 @@ def main():
             from .bootstrap import run
         elif args.day in ("01", "19", "28"):
             from .api_lab import run
+        elif args.day in ("06", "07", "10"):
+            from .engine_lab import run
         else:
             from .model_lab import run
         run(args, path, meta)

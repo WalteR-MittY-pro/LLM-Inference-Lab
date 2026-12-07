@@ -1,0 +1,6 @@
+{"request_id":"burst1","session_id":"burst","arrival_ms":0,"prompt":"突发请求 1：概述 KV Cache 的作用。","input_tokens":12,"output_token_budget":6}
+{"request_id":"burst2","session_id":"burst","arrival_ms":0,"prompt":"突发请求 2：概述 PagedAttention 的动机。","input_tokens":20,"output_token_budget":2}
+{"request_id":"burst3","session_id":"burst","arrival_ms":0,"prompt":"突发请求 3：概述 Prefill 阶段的计算特征。","input_tokens":8,"output_token_budget":8}
+{"request_id":"burst4","session_id":"burst","arrival_ms":0,"prompt":"突发请求 4：概述 Decode 阶段的计算特征。","input_tokens":16,"output_token_budget":2}
+{"request_id":"burst5","session_id":"burst","arrival_ms":0,"prompt":"突发请求 5：概述批处理大小与延迟的权衡。","input_tokens":10,"output_token_budget":5}
+{"request_id":"burst6","session_id":"burst","arrival_ms":0,"prompt":"突发请求 6：概述前缀缓存命中条件。","input_tokens":14,"output_token_budget":3}

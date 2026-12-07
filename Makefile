@@ -31,7 +31,7 @@ lint:
 check: lint
 	$(PY) -m unittest discover -s tests -v
 	$(PY) -m unittest discover -s environments/lab-topology/tests -v
-	@set -e; for day in 01 02 03 04 05; do $(MAKE) test DAY=$$day IMPL=reference; done
+	@set -e; for day in 01 02 03 04 05 06 07 10; do $(MAKE) test DAY=$$day IMPL=reference; done
 
 lab:
 	$(PY) -m benchmarks.run lab --day $(DAY) --env "$(ENV)" $(PROFILE_ARG) --device $(DEVICE) --impl $(IMPL) $(ARGS)

@@ -1,0 +1,4 @@
+{"request_id":"eq1","session_id":"equal","arrival_ms":0,"prompt":"说明静态批处理的基本工作方式。","input_tokens":8,"output_token_budget":4}
+{"request_id":"eq2","session_id":"equal","arrival_ms":0,"prompt":"说明连续批处理的基本工作方式。","input_tokens":8,"output_token_budget":4}
+{"request_id":"eq3","session_id":"equal","arrival_ms":0,"prompt":"说明什么是 Token 预算。","input_tokens":8,"output_token_budget":4}
+{"request_id":"eq4","session_id":"equal","arrival_ms":0,"prompt":"说明什么是槽位利用率。","input_tokens":8,"output_token_budget":4}

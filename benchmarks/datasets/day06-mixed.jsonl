@@ -1,0 +1,5 @@
+{"request_id":"mix1","session_id":"mixed","arrival_ms":0,"prompt":"写一段长回答解释自回归解码与显存带宽瓶颈。","input_tokens":16,"output_token_budget":12}
+{"request_id":"mix2","session_id":"mixed","arrival_ms":0,"prompt":"一句话定义 TTFT。","input_tokens":8,"output_token_budget":2}
+{"request_id":"mix3","session_id":"mixed","arrival_ms":10,"prompt":"一句话定义 TPOT。","input_tokens":8,"output_token_budget":2}
+{"request_id":"mix4","session_id":"mixed","arrival_ms":20,"prompt":"解释 Chunked Prefill 如何避免长输入阻塞 Decode。","input_tokens":24,"output_token_budget":4}
+{"request_id":"mix5","session_id":"mixed","arrival_ms":30,"prompt":"列出两条推理吞吐指标。","input_tokens":8,"output_token_budget":3}

@@ -1,18 +1,18 @@
-# Day 25 · 把排队、SLO 和扩缩容画在同一条时间线上
+# Day 25 · 把排队、SLO 与扩缩容对齐到同一条时间线
 
-用户在等首 token 时，GPU 利用率可能很高也可能很低。把请求、引擎和 GPU 的观测对齐，再决定加卡能否帮忙。
+用户等待首字的时间飙升时，GPU 利用率可能已经打满，也可能因为排队策略或冷启动而处于低位。只有把客户端延迟、引擎队列和 GPU 指标画在同一条时间轴上，才能判断扩容能否真正解决问题。
 
-**实验起点**　家庭 K3s 的 Day 24 服务与 Day 12 的 SLO/负载。核对 Prometheus、Grafana、DCGM 和指标适配器的可用状态，区分两节点物理容量与副本就绪状态。
+**实验起点**：家庭 K3s 上 Day 24 部署的服务，配合 Day 12 定义的 SLO 阈值和压测负载。实验前先核对 Prometheus、Grafana、DCGM 与指标适配器的可用状态，并明确两节点物理 GPU 上限与当前就绪副本数。
 
 ## 动手要求
 
-1. 读取当前 /metrics 的实际指标名，建立流量/失败、延迟分位、队列/KV、GPU 四组面板；按模型/副本对照单位、标签和直方图桶。
-2. 回放逐渐增加再减小的负载，使用队列或 SLO 指标观察 1→2 副本的扩容过程，记录扩容触发、调度、加载、Ready 和首个请求的时刻。
-3. 对比固定副本与扩缩容的 goodput、错误率和 GPU-hours；在自己的实验中重建一个 Pod，测故障到恢复。无额外卡时记录 Pending 原因。
+1. 直接读取服务端 `/metrics` 暴露的真实指标名，构建四组监控面板：请求流量/失败率、延迟分位数（TTFT/TPOT）、引擎排队与 KV 占用、GPU 算力与显存利用率；按模型和副本维度核对单位、标签及直方图分桶边界。
+2. 回放“先爬升、后回落”的阶梯负载，基于排队或 SLO 指标观察从 1 副本扩至 2 副本的全过程，依次记录扩容触发、Pod 调度、镜像/权重加载、进入 `Ready` 以及接到第一条请求的准确时刻。
+3. 对比固定副本与弹性扩缩容下的 Goodput、错误率与 GPU-hours 消耗；主动删除一个实验 Pod 测量故障恢复耗时（若集群已无空闲 GPU，记录新副本进入 `Pending` 的真实事件原因）。
 
 ## 当天验收
 
-- [ ] 交付可导入的面板、查询表达式、采集配置和对齐后的时间线，能指出某次排队增长对应的服务延迟。
-- [ ] 有适配器及 GPU 配额时记录真实弹性；缺少适配器时可另交模拟曲线，并将真实扩缩容标为待验。
+- [ ] 交付可导入的 Grafana 面板、查询表达式、采集配置以及对齐后的多维度时间线，能够指出某次延迟突增对应的排队增长证据。
+- [ ] 集群具备指标适配器与空闲 GPU 时记录真实弹性扩缩容；若缺少适配器，可另附模拟曲线，但必须将真实自动扩缩容标为待验。
 
-延伸阅读 · [vLLM 指标](https://docs.vllm.ai/en/stable/usage/metrics/) · [Kubernetes HPA](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
+延伸阅读：[vLLM 监控指标文档](https://docs.vllm.ai/en/stable/usage/metrics/) · [Kubernetes HPA](https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/)
