@@ -81,6 +81,7 @@ def decoder_block(layer, x, cos, sin, past, attention=attend):
     x1_norm = rms(x1, layer.post_attention_layernorm.weight, cfg.rms_norm_eps)
     # x1_norm 是 [2, 3, 24]
 
+    # 就是前馈模块，只是将RELU改为SILU，而且并非线性流程，而是通过silu内包围线性层的映射，让模型可以学到用一组特征来控制另一组特征的贡献，在下方相乘
     mlp = layer.mlp
     gate = F.silu(mlp.gate_proj(x1_norm))  # [2, 3, 40]
     up = mlp.up_proj(x1_norm)             # [2, 3, 40]
@@ -88,6 +89,9 @@ def decoder_block(layer, x, cos, sin, past, attention=attend):
     ffn_out = mlp.down_proj(gated)         # [2, 3, 24]
 
     out = x1 + ffn_out                    # [2, 3, 24]，第二次残差
+    
+    # out：隐藏状态，三维向量[2, 5, 1024]，2个数据，每个数据5个token，每个token 1024 个数来表示，
+    # 【5，1024】是一个数据的所有token 融入了它从前面可见位置汇总到的信息
     return out, cache
         
     raise NotImplementedError("Day 03：实现一个 Qwen3 decoder block")
