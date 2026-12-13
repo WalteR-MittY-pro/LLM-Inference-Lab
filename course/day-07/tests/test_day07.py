@@ -8,6 +8,49 @@ kv = lesson(7, os.getenv("LAB_IMPL", "starter"))
 
 
 class KVBlockManagerTests(unittest.TestCase):
+    def test_append_to_noncontiguous_blocks_then_branch(self):
+        mgr = kv.KVBlockManager(num_blocks=4, block_size=4)
+        self.assertEqual(mgr.allocate("A", [10, 11, 12, 13]), [0])
+        self.assertEqual(mgr.allocate("B", [30]), [1])
+
+        # 14 需要新块，15 可以直接写进同一个块。
+        self.assertEqual(mgr.append_token("A", 14), 2)
+        self.assertEqual(mgr.append_token("A", 15), 2)
+        self.assertEqual(mgr.get_block_table("A"), [0, 2])
+
+        # C 共享 A 的两块，直到 C 追加 20 时才复制尾块。
+        self.assertEqual(mgr.fork("A", "C"), [0, 2])
+        self.assertEqual(mgr.num_free_blocks(), 1)
+        self.assertEqual(mgr.append_token("C", 20), 3)
+        self.assertEqual(mgr.get_block_table("A"), [0, 2])
+        self.assertEqual(mgr.get_block_table("C"), [0, 3])
+        mgr.verify_invariants()
+
+        mgr.free("A")
+        self.assertEqual(mgr.num_free_blocks(), 1)  # P0 仍由 C 使用，只有 P2 空闲
+        self.assertEqual(mgr.num_active_blocks(), 3)
+        mgr.verify_invariants()
+
+    def test_idle_prefix_costs_a_free_block_but_active_prefix_does_not(self):
+        mgr = kv.KVBlockManager(num_blocks=3, block_size=2)
+        original = mgr.allocate("A", [1, 2, 3, 4])
+        mgr.allocate("X", [7])
+        mgr.free("A")
+
+        # 空闲的 P0 可复用，但还需要两块新空间。失败不能消耗缓存或计入命中。
+        with self.assertRaises(kv.OutOfBlocksError):
+            mgr.allocate("B", [1, 2, 9, 9, 8])
+        self.assertEqual(mgr.num_free_blocks(), 2)
+        self.assertEqual(mgr.stats["prefix_hits"], 0)
+        self.assertEqual(mgr.stats["evictions"], 0)
+        mgr.verify_invariants()
+
+        self.assertEqual(mgr.allocate("C", [1, 2, 3, 4]), original)
+        self.assertEqual(mgr.num_free_blocks(), 0)
+        self.assertEqual(mgr.allocate("D", [1, 2, 3, 4]), original)
+        self.assertEqual(mgr.stats["prefix_hits"], 4)
+        mgr.verify_invariants()
+
     def test_hand_worked_allocate_fork_cow_and_free(self):
         # 与 lesson.md 手算例一致：4 个物理块，每块 4 个 token
         mgr = kv.KVBlockManager(num_blocks=4, block_size=4)
