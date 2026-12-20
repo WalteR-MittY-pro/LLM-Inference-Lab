@@ -19,8 +19,8 @@ class LLMEngine:
         config_kwargs = {k: v for k, v in kwargs.items() if k in config_fields}
         config = Config(model, **config_kwargs)
         Sequence.block_size = config.kvcache_block_size
-        self.ps = []
-        self.events = []
+        self.ps = [] # 管理启动的子进程
+        self.events = [] # 通知子进程有新的任务需要执行
         ctx = mp.get_context("spawn")
         for i in range(1, config.tensor_parallel_size):
             event = ctx.Event()

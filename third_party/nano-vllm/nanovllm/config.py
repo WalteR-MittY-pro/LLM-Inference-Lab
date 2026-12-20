@@ -14,7 +14,9 @@ class Config:
     enforce_eager: bool = False
     hf_config: AutoConfig | None = None
     eos: int = -1
-    kvcache_block_size: int = 256
+    kvcache_block_size: int = 256 
+    # Qwen3-0.6B 在单卡、BF16、每块 256 个 Token 的情况下，一个 KV 物理块对应 28 MiB 的显存。
+    # 8个头 * 128维度 * 2K/V * 2BF16 * 28 层数 * 256 kvcache_block_size = 28MB
     num_kvcache_blocks: int = -1
 
     def __post_init__(self):

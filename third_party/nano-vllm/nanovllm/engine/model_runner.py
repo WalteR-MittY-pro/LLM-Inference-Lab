@@ -41,7 +41,7 @@ class ModelRunner:
         if self.world_size > 1:
             if rank == 0:
                 self.shm = SharedMemory(name="nanovllm", create=True, size=2**20)
-                dist.barrier()
+                dist.barrier() # 这里仅仅是初始化时让所有进程同步，等待主进程创建好内存
             else:
                 dist.barrier()
                 self.shm = SharedMemory(name="nanovllm")

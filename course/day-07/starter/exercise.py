@@ -39,6 +39,7 @@ class KVBlockManager:
         # 请求前缀 - 对应数据
         self.prefix_table: dict[tuple[int, ...], int] = {}
         self.stats = {"prefix_hits": 0, "cow_copies": 0, "evictions": 0, "oom_failures": 0}
+        
     # 请求到达->计算所需物理块->检查可复用缓存块->物理块是否足够->复用已有块，分配缺少块->记录返回
     def allocate(self, request_id: str, prompt_tokens: list[int]) -> list[int]:
         """为新请求安排整段输入，返回按逻辑顺序排列的物理块编号。"""

@@ -70,6 +70,7 @@ class Sequence:
         self.num_tokens += 1
 
     def __getstate__(self):
+        # 有了 KV Cache，主进程在 Decode 时可以省去传递完整的历史 Token 序列，但依然需要传递最新 Token 和本轮调度信息。
         last_state = self.last_token if not self.is_prefill else self.token_ids
         return (self.num_tokens, self.num_prompt_tokens, self.num_cached_tokens, self.num_scheduled_tokens, self.block_table, last_state)
 

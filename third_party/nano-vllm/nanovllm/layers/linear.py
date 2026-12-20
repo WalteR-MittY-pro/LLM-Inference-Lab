@@ -64,8 +64,9 @@ class ColumnParallelLinear(LinearBase):
 
     def weight_loader(self, param: nn.Parameter, loaded_weight: torch.Tensor):
         param_data = param.data
-        shard_size = param_data.size(self.tp_dim)
-        start_idx = self.tp_rank * shard_size
+        shard_size = param_data.size(self.tp_dim) # 固定值
+        start_idx = self.tp_rank * shard_size # 不同卡起点不同
+        # 分别加载权重
         loaded_weight = loaded_weight.narrow(self.tp_dim, start_idx, shard_size)
         param_data.copy_(loaded_weight)
 
@@ -110,7 +111,9 @@ class QKVParallelLinear(ColumnParallelLinear):
         self.num_kv_heads = divide(total_num_kv_heads, tp_size)
         output_size = (total_num_heads + 2 * total_num_kv_heads) * self.head_size
         super().__init__(hidden_size, output_size, bias)
-
+        
+    # 完全是数学切分逻辑，怎么把矩阵QKV切分后分给多个GPU，关键是将qkv集成到一个矩阵进行运算后再拆开
+    # 这样减少矩阵运算次数
     def weight_loader(self, param: nn.Parameter, loaded_weight: torch.Tensor, loaded_shard_id: str):
         param_data = param.data
         assert loaded_shard_id in ["q", "k", "v"]
@@ -124,10 +127,11 @@ class QKVParallelLinear(ColumnParallelLinear):
             shard_size = self.num_kv_heads * self.head_size
             shard_offset = self.num_heads * self.head_size + self.num_kv_heads * self.head_size
         param_data = param_data.narrow(self.tp_dim, shard_offset, shard_size)
+        # 沿指定维度dim，切分成size块，拿到第tp_rank块
         loaded_weight = loaded_weight.chunk(self.tp_size, self.tp_dim)[self.tp_rank]
         param_data.copy_(loaded_weight)
 
-
+# W_O 专用，沿着列切开，因为会被转置相乘
 class RowParallelLinear(LinearBase):
 
     def __init__(
