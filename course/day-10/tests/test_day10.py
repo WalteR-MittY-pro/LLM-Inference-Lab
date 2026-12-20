@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from typing import TYPE_CHECKING
 from pathlib import Path
 
 from jsonschema import validate
@@ -9,6 +10,8 @@ from jsonschema import validate
 from benchmarks.lessons import ROOT, lesson
 
 pw = lesson(10, os.getenv("LAB_IMPL", "starter"))
+if TYPE_CHECKING:
+    from ..starter import exercise as pw
 
 
 class DeterministicMockTokenizer:

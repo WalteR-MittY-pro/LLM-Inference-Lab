@@ -4,9 +4,7 @@
 1. 实现 load_requests：按 benchmarks/schemas/workload.json 校验 JSONL 并按 (arrival_ms, request_id) 排序。
 2. 实现 simulate：支持 static 与 continuous 两种批处理策略，严格遵守 max_batch_size 与 token_budget，
    支持 Chunked Prefill，并输出逐轮调度日志、逐请求指标和汇总统计。
-"""
 
-"""
 学习如何做static 和 continous的批调度处理
 用户的请求通过https或rpc传来，整理为json数据后对数据进行预处理，主要是按照时间和请求顺序排序
 对于static和continous策略，核心就是对一批batch数据采取不同策略

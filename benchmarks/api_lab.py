@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import sys
 import time
+from typing import TYPE_CHECKING
 
 from jsonschema import validate
 
@@ -45,9 +46,13 @@ def run(args, path, meta):
     from client import run as chat, read_chat_stream, list_models, open_stream
 
     build = lesson(1, args.impl, "request_body").build_request
+    if TYPE_CHECKING:
+        from reference.request_body import build_request as build
     parse, connect = read_chat_stream, open_stream
     if args.level2:
         stream = lesson(1, args.impl, "stream")
+        if TYPE_CHECKING:
+            from reference import stream
         parse, connect = stream.read_chat_stream, stream.open_stream
     rows = load_workload(args.workload)
     payload = Path(args.workload).read_bytes()

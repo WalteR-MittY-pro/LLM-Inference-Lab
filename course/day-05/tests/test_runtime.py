@@ -1,10 +1,13 @@
 import os
 import unittest
+from typing import TYPE_CHECKING
 import torch
 from benchmarks.lessons import lesson
 from mini_engine.model import forward, tiny_model
 
 runtime = lesson(5, os.getenv("LAB_IMPL", "starter"))
+if TYPE_CHECKING:
+    from ..starter import exercise as runtime
 
 
 class RuntimeTests(unittest.TestCase):

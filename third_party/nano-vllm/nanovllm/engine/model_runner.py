@@ -127,6 +127,12 @@ class ModelRunner:
         return block_tables
 
     def prepare_prefill(self, seqs: list[Sequence]):
+        # Scheduler 已选好本轮要算的 token。这里把多条请求拼成一维输入，并告诉 Attention
+        # 每条请求从哪里开始、到哪里结束，新 KV 写到哪里，历史 KV 从哪里读。
+        #
+        # 手算一批请求，假设每块放 4 个 token。A1 表示 A 的第一个 token，位置从 0 开始。
+        # A 已缓存 A1 到 A7，本轮算 A8、A9、A10，block_table = [7, 5, 2]。
+        # B 没有历史，本轮算 B1、B2，block_table = [1]。
         input_ids = []
         positions = []
         cu_seqlens_q = [0]
@@ -136,36 +142,73 @@ class ModelRunner:
         slot_mapping = []
         block_tables = None
         for seq in seqs:
+            # 1. 取出本轮要算的区间 [start, end)。已缓存的部分来自前缀命中或之前的分块计算。
+            # seqlen_q 只数本轮新算的位置。seqlen_k 还要算上历史 KV，所以等于 start + seqlen_q。
+            # A 取 seq[7:10]，只为 3 个位置计算 Q、K、V，Attention 用到的 KV 共 10 个位置。
+            # 分块 Prefill 时，end 可能小于 seq.num_tokens，后面的 token 留到下一轮。
             start = seq.num_cached_tokens
             seqlen_q = seq.num_scheduled_tokens
             end = start + seqlen_q
             seqlen_k = end
+
+            # 2. 各请求直接拼接，不补齐长度。RoPE 使用每个 token 在原请求中的位置。
+            # input_ids = [A8, A9, A10, B1, B2]，positions = [7, 8, 9, 0, 1]。
             input_ids.extend(seq[start:end])
             positions.extend(range(start, end))
+
+            # 3. cu 表示累计长度。n 条请求有 n+1 个边界，相邻两项之差就是一条请求的长度。
+            # cu_seqlens_q = [0, 3, 5]，A 的 Q 占 [0, 3)，B 的 Q 占 [3, 5)。
+            # cu_seqlens_k = [0, 10, 12]，A、B 的逻辑 KV 长度分别为 10、2，物理位置由块表给出。
+            # FlashAttention 按边界隔开请求，再用因果掩码限制可见范围，例如 A8 只看 A1 到 A8。
             cu_seqlens_q.append(cu_seqlens_q[-1] + seqlen_q)
             cu_seqlens_k.append(cu_seqlens_k[-1] + seqlen_k)
+            # 内核还需要单条请求的最大 Q、KV 长度，本例分别为 3、10。
             max_seqlen_q = max(seqlen_q, max_seqlen_q)
             max_seqlen_k = max(seqlen_k, max_seqlen_k)
-            if not seq.block_table:    # warmup
+
+            # 4. 为每个输入 token 找到写入新 KV 的物理槽位。预热时尚未分配 KV Cache。
+            if not seq.block_table:
                 continue
+            # [start, end) 覆盖的逻辑块为 [start_block, end_block)，右边界向上取整。
+            # seq.block_table[i] 把逻辑块号 i 映射到物理块号。A 的 [7, 10) 跨逻辑块 1、2，
+            # 分别落在物理块 5、2，物理块之间可以不连续。
             start_block = start // self.block_size
             end_block = (end + self.block_size - 1) // self.block_size
             for i in range(start_block, end_block):
+                # 物理槽位 = 物理块号 × 块大小 + 块内偏移。首块跳过已缓存的位置。
                 slot_start = seq.block_table[i] * self.block_size
                 if i == start_block:
                     slot_start += start % self.block_size
+                # 前面的块写到块尾，末块只写到 end 之前。end 恰好落在块边界时，末块写满。
                 if i != end_block - 1:
                     slot_end = seq.block_table[i] * self.block_size + self.block_size
                 else:
                     slot_end = seq.block_table[i] * self.block_size + end - i * self.block_size
                 slot_mapping.extend(range(slot_start, slot_end))
-        if cu_seqlens_k[-1] > cu_seqlens_q[-1]:    # prefix cache
+
+        # slot_mapping 和 input_ids 一一对应。A8 写入 5×4+3=23，A9 换到物理块 2 的首槽 8。
+        # input_ids    = [A8, A9, A10, B1, B2]
+        # slot_mapping = [23,  8,   9,  4,  5]
+        #
+        # 5. 整批 KV 总长减去 Q 总长就是历史 token 数（12 - 5 = 7）。
+        # 正常推理时，Attention.forward 先调用 store_kvcache，按 slot_mapping 写入新 KV。
+        # 全批都没有历史时，注意力计算直接用本轮的 K、V。只要有一条请求带历史，就要为
+        # 整批准备 block_tables，从缓存读取历史和新 KV。每条请求占一行，短行用 -1 补齐。
+        # 本例为 [[7, 5, 2], [1, -1, -1]]。查找 A6 时，位置 5 对应的物理块为
+        # block_tables[0][5 // 4] = 5，块内偏移为 5 % 4 = 1，所以读槽位 5×4+1=21。
+        if cu_seqlens_k[-1] > cu_seqlens_q[-1]:
             block_tables = self.prepare_block_tables(seqs)
+
+        # 6. pin_memory=True 在 CPU 锁页内存中创建张量，便于向 GPU 传输。
+        # non_blocking=True 允许 CPU 提交拷贝后继续执行，同一 CUDA 流上的后续计算会等拷贝完成。
         input_ids = torch.tensor(input_ids, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
         positions = torch.tensor(positions, dtype=torch.int64, pin_memory=True).cuda(non_blocking=True)
         cu_seqlens_q = torch.tensor(cu_seqlens_q, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
         cu_seqlens_k = torch.tensor(cu_seqlens_k, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
         slot_mapping = torch.tensor(slot_mapping, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
+
+        # run() 把返回值传给模型。其余数据放入本轮上下文，True 让各层 Attention 走 Prefill 分支。
+        # ParallelLMHead 也用 cu_seqlens_q[1:] - 1 找到每段的末尾，本例取下标 2、4（A10、B2）。
         set_context(True, cu_seqlens_q, cu_seqlens_k, max_seqlen_q, max_seqlen_k, slot_mapping, None, block_tables)
         return input_ids, positions
 

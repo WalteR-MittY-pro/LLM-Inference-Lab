@@ -1,11 +1,15 @@
 import os
 import unittest
+from typing import TYPE_CHECKING
 import torch
 from benchmarks.lessons import lesson
 from benchmarks.numerical import compare_official
 from mini_engine.model import forward, tiny_model
 
-block = lesson(3, os.getenv("LAB_IMPL", "starter")).decoder_block
+exercise = lesson(3, os.getenv("LAB_IMPL", "starter"))
+if TYPE_CHECKING:
+    from ..starter import exercise
+block = exercise.decoder_block
 
 
 class BlockTests(unittest.TestCase):

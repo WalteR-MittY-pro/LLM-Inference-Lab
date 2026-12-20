@@ -1,8 +1,9 @@
 from functools import partial
 import time
+from typing import TYPE_CHECKING
 
 import torch
-from transformers import AutoTokenizer, Qwen3ForCausalLM
+from transformers import AutoTokenizer, PreTrainedTokenizerBase, Qwen3ForCausalLM
 
 from mini_engine.model import MODEL_ID, REVISION, attend, forward, tiny_model
 from .lessons import lesson
@@ -39,6 +40,8 @@ def run(args, path, meta):
             x = x.transpose(1, 2).contiguous().transpose(1, 2)
         w = torch.randn(128, 256, device=device, dtype=dtype)
         project = lesson(2, args.impl).project
+        if TYPE_CHECKING:
+            from mini_engine.model import project
         expected = torch.nn.functional.linear(x.float(), w.float().T)
 
         def experiment(observed):
@@ -74,7 +77,7 @@ def run(args, path, meta):
                 .to(device)
                 .eval()
             )
-            tokenizer = AutoTokenizer.from_pretrained(src, **options)
+            tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(src, **options)
             ids = tokenizer(args.prompt, return_tensors="pt").input_ids.to(device)
             meta.update(
                 model=MODEL_ID, model_revision=REVISION, tokenizer_revision=REVISION, weights_source=str(src)
@@ -86,6 +89,8 @@ def run(args, path, meta):
         meta["load_ms"] = (time.perf_counter() - cold_start) * 1000
         block = lesson(3, args.impl).decoder_block
         attention = lesson(4, args.impl).attend if day >= 4 else attend
+        if TYPE_CHECKING:
+            from mini_engine.model import attend as attention, decoder_block as block
         step = partial(forward, model, block=block, attention=attention)
         if day == 3:
             alignment = compare_official(model, ids, block)
@@ -126,6 +131,8 @@ def run(args, path, meta):
                 )
         else:
             generation = lesson(5, args.impl).generate
+            if TYPE_CHECKING:
+                from mini_engine.runtime import generate as generation
             eos = model.generation_config.eos_token_id
             stop = eos if isinstance(eos, list) else [eos]
 

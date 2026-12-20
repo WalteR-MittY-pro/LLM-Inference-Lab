@@ -21,7 +21,7 @@ class Scheduler:
 
     def add(self, seq: Sequence):
         self.waiting.append(seq)
-
+    # 分配物理块，prefill和decode请求分别分配不同物理块上不同区间
     def schedule(self) -> tuple[list[Sequence], bool]:
         scheduled_seqs = []
         num_batched_tokens = 0
@@ -33,6 +33,7 @@ class Scheduler:
             if remaining == 0:
                 break
             if not seq.block_table:
+                # 计算有多少缓存块可以复用
                 num_cached_blocks = self.block_manager.can_allocate(seq)
                 if num_cached_blocks == -1:
                     break

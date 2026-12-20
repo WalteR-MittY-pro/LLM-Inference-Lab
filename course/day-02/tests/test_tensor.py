@@ -1,9 +1,13 @@
 import os
 import unittest
+from typing import TYPE_CHECKING
 import torch
 from benchmarks.lessons import lesson
 
-project = lesson(2, os.getenv("LAB_IMPL", "starter")).project
+exercise = lesson(2, os.getenv("LAB_IMPL", "starter"))
+if TYPE_CHECKING:
+    from ..starter import exercise
+project = exercise.project
 
 
 class TensorTests(unittest.TestCase):

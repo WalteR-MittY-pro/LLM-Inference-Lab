@@ -1,11 +1,11 @@
 import os
 from nanovllm import LLM, SamplingParams
-from transformers import AutoTokenizer
+from transformers import AutoTokenizer, PreTrainedTokenizerBase
 
 
 def main():
     path = os.path.expanduser("~/huggingface/Qwen3-0.6B/")
-    tokenizer = AutoTokenizer.from_pretrained(path)
+    tokenizer: PreTrainedTokenizerBase = AutoTokenizer.from_pretrained(path)
     llm = LLM(path, enforce_eager=True, tensor_parallel_size=1)
 
     sampling_params = SamplingParams(temperature=0.6, max_tokens=256)
@@ -14,6 +14,7 @@ def main():
         "list all prime numbers within 100",
     ]
     prompts = [
+        # 处理prompt为特定格式，模型训练时使用的对话格式组织
         tokenizer.apply_chat_template(
             [{"role": "user", "content": prompt}],
             tokenize=False,

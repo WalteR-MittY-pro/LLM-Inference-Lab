@@ -1,10 +1,13 @@
 import os
 import random
 import unittest
+from typing import TYPE_CHECKING
 
 from benchmarks.lessons import lesson
 
 kv = lesson(7, os.getenv("LAB_IMPL", "starter"))
+if TYPE_CHECKING:
+    from ..starter import exercise as kv
 
 
 class KVBlockManagerTests(unittest.TestCase):

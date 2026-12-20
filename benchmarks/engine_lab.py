@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from typing import TYPE_CHECKING
 
 from mini_engine.model import MODEL_ID, REVISION
 from .lessons import ROOT, lesson
@@ -44,6 +45,8 @@ def run(args, path, meta):
 
 def _run_day06(args, path, meta):
     sched = lesson(6, args.impl)
+    if TYPE_CHECKING:
+        from mini_engine import scheduler_sim as sched
     workload_path = args.workload
     if workload_path == str(ROOT / "benchmarks/datasets/first-chat.jsonl"):
         workload_path = str(ROOT / "benchmarks/datasets/day06-mixed.jsonl")
@@ -81,6 +84,8 @@ def _run_day06(args, path, meta):
 
 def _run_day07(args, path, meta):
     kv = lesson(7, args.impl)
+    if TYPE_CHECKING:
+        from mini_engine import kv_blocks as kv
     rng = random.Random(args.seed)
     mgr = kv.KVBlockManager(num_blocks=args.num_blocks, block_size=args.block_size)
     prefixes = [
@@ -139,6 +144,8 @@ def _run_day07(args, path, meta):
 
 def _run_day10(args, path, meta):
     pw = lesson(10, args.impl)
+    if TYPE_CHECKING:
+        from mini_engine import prefix_workload as pw
     if args.pretrained or args.checkpoint:
         from transformers import AutoTokenizer
 

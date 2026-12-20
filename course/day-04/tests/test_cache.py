@@ -1,5 +1,6 @@
 import os
 import unittest
+from typing import TYPE_CHECKING
 import torch
 from mini_engine.model import forward, tiny_model
 from benchmarks.lessons import lesson
@@ -9,7 +10,10 @@ class CacheTests(unittest.TestCase):
     def setUp(self):
         torch.manual_seed(116)
         self.model = tiny_model()
-        self.attend = lesson(4, os.getenv("LAB_IMPL", "starter")).attend
+        exercise = lesson(4, os.getenv("LAB_IMPL", "starter"))
+        if TYPE_CHECKING:
+            from ..starter import exercise
+        self.attend = exercise.attend
 
     def step(self, ids, cache=None):
         return forward(self.model, ids, cache, attention=self.attend)

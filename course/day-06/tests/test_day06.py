@@ -2,11 +2,14 @@ import json
 import os
 import tempfile
 import unittest
+from typing import TYPE_CHECKING
 from pathlib import Path
 
 from benchmarks.lessons import ROOT, lesson
 
 sched = lesson(6, os.getenv("LAB_IMPL", "starter"))
+if TYPE_CHECKING:
+    from ..starter import exercise as sched
 
 
 class SchedulerSimTests(unittest.TestCase):
