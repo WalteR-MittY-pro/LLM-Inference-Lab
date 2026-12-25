@@ -76,6 +76,7 @@ class Qwen3Attention(nn.Module):
     ) -> torch.Tensor:
         qkv = self.qkv_proj(hidden_states)
         q, k, v = qkv.split([self.q_size, self.kv_size, self.kv_size], dim=-1)
+        # -1 是自动推导第一维的维度值，三维分别表示：第几个token，第几个头，第几个hidden states
         q = q.view(-1, self.num_heads, self.head_dim)
         k = k.view(-1, self.num_kv_heads, self.head_dim)
         v = v.view(-1, self.num_kv_heads, self.head_dim)
@@ -84,6 +85,8 @@ class Qwen3Attention(nn.Module):
             k = self.k_norm(k)
         q, k = self.rotary_emb(positions, q, k)
         o = self.attn(q, k, v)
+        # flashattention 专属，flatten(1, -1) 会保留第 0 维，将第 1 维到最后一维全部合并
+        # decode 为了配合flash接口，需要扩充一维，到这里就合并，让decode和prefill保持一致了
         output = self.o_proj(o.flatten(1, -1))
         return output
 
@@ -124,6 +127,7 @@ class Qwen3DecoderLayer(nn.Module):
         config: Qwen3Config,
     ) -> None:
         super().__init__()
+        # 多头注意力模块，使用GQA进行分组注意力，多个Q共享一个KV
         self.self_attn = Qwen3Attention(
             hidden_size=config.hidden_size,
             num_heads=config.num_attention_heads,
@@ -135,12 +139,15 @@ class Qwen3DecoderLayer(nn.Module):
             rope_theta=getattr(config, "rope_theta", 1000000),
             rope_scaling=getattr(config, "rope_scaling", None),
         )
+        # multi-layer perceptron 多层感知机，是 Transformer 中的前馈神经网络
         self.mlp = Qwen3MLP(
             hidden_size=config.hidden_size,
             intermediate_size=config.intermediate_size,
             hidden_act=config.hidden_act,
         )
+        # 注意力计算前归一化，属于前向残差连接使用
         self.input_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
+        # MLP计算钱归一化，也是残差连接使用
         self.post_attention_layernorm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)
 
     def forward(
@@ -166,6 +173,27 @@ class Qwen3Model(nn.Module):
         config: Qwen3Config,
     ) -> None:
         super().__init__()
+        # Token 嵌入层（Embedding Layer），负责把 Token ID 转换成向量，这个也可以切分，每张卡放一部分
+        # 多卡每张放一部分embedding内容，
+        #                 原始 Embedding
+        #                 [151936,1024]
+        #              ┌─────────────────────┐
+        #              │ Token 0             │
+        #              │       ...           │──→ GPU 0
+        #              │ Token 37983         │    [37984,1024]
+        #              ├─────────────────────┤
+        #              │ Token 37984         │
+        #              │       ...           │──→ GPU 1
+        #              │ Token 75967         │    [37984,1024]
+        #              ├─────────────────────┤
+        #              │ Token 75968         │
+        #              │       ...           │──→ GPU 2
+        #              │ Token 113951        │    [37984,1024]
+        #              ├─────────────────────┤
+        #              │ Token 113952        │
+        #              │       ...           │──→ GPU 3
+        #              │ Token 151935        │    [37984,1024]
+        #              └─────────────────────┘
         self.embed_tokens = VocabParallelEmbedding(config.vocab_size, config.hidden_size)
         self.layers = nn.ModuleList([Qwen3DecoderLayer(config) for _ in range(config.num_hidden_layers)])
         self.norm = RMSNorm(config.hidden_size, eps=config.rms_norm_eps)

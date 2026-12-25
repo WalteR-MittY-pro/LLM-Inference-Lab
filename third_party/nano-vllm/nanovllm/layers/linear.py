@@ -22,6 +22,7 @@ class LinearBase(nn.Module):
         self.tp_dim = tp_dim
         self.tp_rank = dist.get_rank()
         self.tp_size = dist.get_world_size()
+        # 当前GPU 所有QKV的地址
         self.weight = nn.Parameter(torch.empty(output_size, input_size))
         self.weight.weight_loader = self.weight_loader
         if bias:
@@ -109,6 +110,7 @@ class QKVParallelLinear(ColumnParallelLinear):
         self.head_size = head_size
         self.num_heads = divide(total_num_heads, tp_size)
         self.num_kv_heads = divide(total_num_kv_heads, tp_size)
+        # 计算 Q、K、V 三个矩阵合并之后的总输出维度
         output_size = (total_num_heads + 2 * total_num_kv_heads) * self.head_size
         super().__init__(hidden_size, output_size, bias)
         
@@ -126,8 +128,22 @@ class QKVParallelLinear(ColumnParallelLinear):
         else:
             shard_size = self.num_kv_heads * self.head_size
             shard_offset = self.num_heads * self.head_size + self.num_kv_heads * self.head_size
+        # param_data 是本地QKV切分好的空间 param_data.narrow(0, 1024, 512) = param.data[1024:1536, :]
+        #    ┌──────────────────┐
+        #    │ Q                │
+        #    ├──────────────────┤
+        #    │ K  [512,1024]    │ ← param_data 现在指向这里
+        #    ├──────────────────┤
+        #    │ V                │
+        #    └──────────────────┘
         param_data = param_data.narrow(self.tp_dim, shard_offset, shard_size)
-        # 沿指定维度dim，切分成size块，拿到第tp_rank块
+        # 以K为例，训练好的K是1024*1024
+        # loaded_weight [1024,1024]
+        # ┌──────────────────┐
+        # │ K0～K3 [512,1024]│ ← GPU 0 取这部分
+        # ├──────────────────┤
+        # │ K4～K7 [512,1024]│ ← GPU 1 取这部分
+        # └──────────────────┘
         loaded_weight = loaded_weight.chunk(self.tp_size, self.tp_dim)[self.tp_rank]
         param_data.copy_(loaded_weight)
 

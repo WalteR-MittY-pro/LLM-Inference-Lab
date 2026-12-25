@@ -52,12 +52,19 @@ class ParallelLMHead(VocabParallelEmbedding):
     ):
         assert not bias
         super().__init__(num_embeddings, embedding_dim)
-
+    # 计算
     def forward(self, x: torch.Tensor):
         context = get_context()
+        # 对prefill，多条seq：
+        # last_indices = [5, 18] - 1 = [4, 17]
+        # Batch下标
+        # 0    1    2    3    4      5    6           17
+        #[A19 A20 A21 A22 A23]     [B1   B2   ...    B13]
+        #                  ↑                          ↑
+        #               取这一行                    取这一行
         if context.is_prefill:
             last_indices = context.cu_seqlens_q[1:] - 1
-            x = x[last_indices].contiguous()
+            x = x[last_indices].contiguous() # 保证内存布局连续
         logits = F.linear(x, self.weight)
         if self.tp_size > 1:
             all_logits = [torch.empty_like(logits) for _ in range(self.tp_size)] if self.tp_rank == 0 else None

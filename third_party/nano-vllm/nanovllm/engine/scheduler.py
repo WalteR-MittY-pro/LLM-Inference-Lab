@@ -24,6 +24,7 @@ class Scheduler:
     # 分配物理块，prefill和decode请求分别分配不同物理块上不同区间
     def schedule(self) -> tuple[list[Sequence], bool]:
         scheduled_seqs = []
+        # 当前一轮执行了多少token
         num_batched_tokens = 0
 
         # prefill
@@ -32,16 +33,19 @@ class Scheduler:
             remaining = self.max_num_batched_tokens - num_batched_tokens
             if remaining == 0:
                 break
+            # 尚未分配物理块，看是否还有空间够当前tokne进行分配
             if not seq.block_table:
-                # 计算有多少缓存块可以复用
+                # 计算有多少缓存块可以复用，一次性将该请求的所需blocks分配好，即使chunked prefill 也会将这个seq所有token都分配物理块
                 num_cached_blocks = self.block_manager.can_allocate(seq)
                 if num_cached_blocks == -1:
                     break
                 num_tokens = seq.num_tokens - num_cached_blocks * self.block_size
             else:
                 num_tokens = seq.num_tokens - seq.num_cached_tokens
+            # 如果本轮还没有选中任何请求，允许第一条请求分块执行。如果本轮已经选中了请求，后面的请求必须能够完整放入剩余预算
             if remaining < num_tokens and scheduled_seqs:  # only allow chunked prefill for the first seq
                 break
+            # 已经算好了能分配多少块，这里进行分配
             if not seq.block_table:
                 self.block_manager.allocate(seq, num_cached_blocks)
             seq.num_scheduled_tokens = min(num_tokens, remaining)
@@ -58,6 +62,7 @@ class Scheduler:
         # decode
         while self.running and len(scheduled_seqs) < self.max_num_seqs:
             seq = self.running.popleft()
+            # 检查当前是否有足够的物理块继续 Decode。
             while not self.block_manager.can_append(seq):
                 if self.running:
                     self.preempt(self.running.pop())
@@ -67,6 +72,7 @@ class Scheduler:
             else:
                 seq.num_scheduled_tokens = 1
                 seq.is_prefill = False
+                # 这里全程不涉及计算，只是纯分配，如果需要新的物理块，就实际分配一个
                 self.block_manager.may_append(seq)
                 scheduled_seqs.append(seq)
         assert scheduled_seqs

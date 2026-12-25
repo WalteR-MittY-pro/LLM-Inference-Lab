@@ -17,7 +17,9 @@ def load_model(model: nn.Module, path: str):
                 for k in packed_modules_mapping:
                     if k in weight_name:
                         v, shard_id = packed_modules_mapping[k]
+                        # param_name = "model.layers.0.self_attn.qkv_proj.weight"
                         param_name = weight_name.replace(k, v)
+                        # 一层层找，最后就是 weight ，刚刚切分好的本地为空的QKV空间
                         param = model.get_parameter(param_name)
                         weight_loader = getattr(param, "weight_loader")
                         weight_loader(param, f.get_tensor(weight_name), shard_id)

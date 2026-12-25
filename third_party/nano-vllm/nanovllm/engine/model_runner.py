@@ -19,7 +19,9 @@ class ModelRunner:
         hf_config = config.hf_config
         self.block_size = config.kvcache_block_size
         self.enforce_eager = config.enforce_eager
+        # worldsize一共多少个进程
         self.world_size = config.tensor_parallel_size
+        # rank指第几个进程
         self.rank = rank
         self.event = event
 
@@ -114,6 +116,7 @@ class ModelRunner:
         assert config.num_kvcache_blocks > 0
         self.kv_cache = torch.empty(2, hf_config.num_hidden_layers, config.num_kvcache_blocks, self.block_size, num_kv_heads, head_dim)
         layer_id = 0
+        # 对KV cache进行分空间分配，不初始化数值
         for module in self.model.modules():
             if hasattr(module, "k_cache") and hasattr(module, "v_cache"):
                 module.k_cache = self.kv_cache[0, layer_id]
@@ -121,6 +124,10 @@ class ModelRunner:
                 layer_id += 1
 
     def prepare_block_tables(self, seqs: list[Sequence]):
+        # block_tables = [
+        # [7, 5, 2],
+        # [3,-1,-1],
+        # [9, 6,-1]]， 多余的不满足maxlen的维度，拼接-1凑齐m*n维度，n取整个序列最长的那条
         max_len = max(len(seq.block_table) for seq in seqs)
         block_tables = [seq.block_table + [-1] * (max_len - len(seq.block_table)) for seq in seqs]
         block_tables = torch.tensor(block_tables, dtype=torch.int32, pin_memory=True).cuda(non_blocking=True)
@@ -133,6 +140,16 @@ class ModelRunner:
         # 手算一批请求，假设每块放 4 个 token。A1 表示 A 的第一个 token，位置从 0 开始。
         # A 已缓存 A1 到 A7，本轮算 A8、A9、A10，block_table = [7, 5, 2]。
         # B 没有历史，本轮算 B1、B2，block_table = [1]。
+        # | 变量 | 用途 |
+        # |---|---|
+        # | `input_ids` | 本轮真正需要送入模型的 Token ID |
+        # | `positions` | 每个 Token 在原始请求中的位置，供 RoPE 使用 |
+        # | `cu_seqlens_q` | 每条请求的新计算位置在 Batch 中的累计边界 |
+        # | `cu_seqlens_k` | 每条请求可参与 Attention 的 KV 逻辑长度累计边界 |
+        # | `max_seqlen_q` | 本轮单条请求最大的 Q 长度 |
+        # | `max_seqlen_k` | 本轮单条请求最大的 KV 长度 |
+        # | `slot_mapping` | 每个新 Token 的 KV 应该写入哪个物理槽位 |
+        # | `block_tables` | Attention 从哪些物理块读取各条请求的 KV |
         input_ids = []
         positions = []
         cu_seqlens_q = [0]
@@ -166,7 +183,7 @@ class ModelRunner:
             max_seqlen_q = max(seqlen_q, max_seqlen_q)
             max_seqlen_k = max(seqlen_k, max_seqlen_k)
 
-            # 4. 为每个输入 token 找到写入新 KV 的物理槽位。预热时尚未分配 KV Cache。
+            # 4. 预热时尚未分配 KV Cache，兼容预热阶段，直接跳过
             if not seq.block_table:
                 continue
             # [start, end) 覆盖的逻辑块为 [start_block, end_block)，右边界向上取整。
@@ -174,28 +191,23 @@ class ModelRunner:
             # 分别落在物理块 5、2，物理块之间可以不连续。
             start_block = start // self.block_size
             end_block = (end + self.block_size - 1) // self.block_size
-            for i in range(start_block, end_block):
-                # 物理槽位 = 物理块号 × 块大小 + 块内偏移。首块跳过已缓存的位置。
+            for i in range(start_block, end_block): # 7 4 2 8 
+                # 首块跳过已缓存的位置，在后面继续插入
                 slot_start = seq.block_table[i] * self.block_size
                 if i == start_block:
                     slot_start += start % self.block_size
-                # 前面的块写到块尾，末块只写到 end 之前。end 恰好落在块边界时，末块写满。
+                # 如果不是最后一个块，需要把当前块写满
                 if i != end_block - 1:
                     slot_end = seq.block_table[i] * self.block_size + self.block_size
+                # 最后一个块
                 else:
                     slot_end = seq.block_table[i] * self.block_size + end - i * self.block_size
+                # 当前块要写的张量地址就记录下来了，slotmapping是一个一维的list，
                 slot_mapping.extend(range(slot_start, slot_end))
 
         # slot_mapping 和 input_ids 一一对应。A8 写入 5×4+3=23，A9 换到物理块 2 的首槽 8。
         # input_ids    = [A8, A9, A10, B1, B2]
         # slot_mapping = [23,  8,   9,  4,  5]
-        #
-        # 5. 整批 KV 总长减去 Q 总长就是历史 token 数（12 - 5 = 7）。
-        # 正常推理时，Attention.forward 先调用 store_kvcache，按 slot_mapping 写入新 KV。
-        # 全批都没有历史时，注意力计算直接用本轮的 K、V。只要有一条请求带历史，就要为
-        # 整批准备 block_tables，从缓存读取历史和新 KV。每条请求占一行，短行用 -1 补齐。
-        # 本例为 [[7, 5, 2], [1, -1, -1]]。查找 A6 时，位置 5 对应的物理块为
-        # block_tables[0][5 // 4] = 5，块内偏移为 5 % 4 = 1，所以读槽位 5×4+1=21。
         if cu_seqlens_k[-1] > cu_seqlens_q[-1]:
             block_tables = self.prepare_block_tables(seqs)
 
@@ -258,6 +270,7 @@ class ModelRunner:
         input_ids, positions = self.prepare_prefill(seqs) if is_prefill else self.prepare_decode(seqs)
         temperatures = self.prepare_sample(seqs) if self.rank == 0 else None
         logits = self.run_model(input_ids, positions, is_prefill)
+        # 上面 logits 已经是多卡 dist.allreduce后的结果了，所以这里只有主卡进行sampler
         token_ids = self.sampler(logits, temperatures).tolist() if self.rank == 0 else None
         reset_context()
         return token_ids

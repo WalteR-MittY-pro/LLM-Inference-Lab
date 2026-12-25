@@ -55,6 +55,9 @@ class BlockManager:
         self.used_block_ids.remove(block_id)
         self.free_block_ids.append(block_id)
 
+    # -1:空闲块不足
+    # 0 可以分配，没有命中前缀缓存
+    # >0 可以分配，命中n个缓存块
     def can_allocate(self, seq: Sequence) -> int:
         h = -1
         num_cached_blocks = 0
